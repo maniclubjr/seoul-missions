@@ -1,13 +1,11 @@
 // SEOUL mission map — 재영 & 정우
+import { STYLE } from "./style.js";
 const FB = { apiKey: "AIzaSyCRLVEeunu1oi7sXp1a7WnUe1E1I-knP3I", projectId: "seoul-mission-50791", authDomain: "seoul-mission-50791.firebaseapp.com" };
 const FBV = "10.12.2";
 
-/* ---------- map constants (must match the tiles) ---------- */
-const W = 1256, H = 1089, K = 3300, C = 0.7927154119254235, LON0 = 126.74, LAT1 = 37.735;
-const toU = (lat, lng) => [(lng - LON0) * C * K, (LAT1 - lat) * K];
-const toLL = (x, y) => [LAT1 - y / K, x / (C * K) + LON0];
-const LL = (lat, lng) => { const [x, y] = toU(lat, lng); return L.latLng(-y, x); };
-const fromLL = ll => toLL(ll.lng, -ll.lat);
+const LL = (lat, lng) => [lng, lat];
+const inSeoul = (lat, lng) => lat > 37.41 && lat < 37.72 && lng > 126.76 && lng < 127.19;
+const mobile = () => innerWidth < 760;
 
 const CATS = [
   ["맛집", '<path d="M6 3v8M4 3v5a2 2 0 0 0 4 0V3M6 11v10M17 3c-2 2-3 5-3 8h3v10"/>'],
@@ -53,24 +51,21 @@ const isNew = m => !m.done && m.createdAt && Date.now() - m.createdAt < 864e5;
 const list = () => [...missions.values()].filter(ok);
 
 /* ---------- map ---------- */
-const map = L.map("map", {
-  crs: L.CRS.Simple, zoomControl: false, attributionControl: false, minZoom: -0.5, maxZoom: 4.5,
-  zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 100, doubleClickZoom: false,
-  maxBounds: [[-H - 150, -150], [150, W + 150]], maxBoundsViscosity: 0.8, tap: true
+const START = [126.995, 37.552];
+const map = new maplibregl.Map({
+  container: "map", style: STYLE, center: START, zoom: mobile() ? 13.4 : 13.8, minZoom: 10, maxZoom: 18.5,
+  maxBounds: [[126.45, 37.25], [127.55, 37.9]], dragRotate: false, pitchWithRotate: false, touchPitch: false,
+  doubleClickZoom: false, attributionControl: false,
+  localIdeographFontFamily: "'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
 });
-L.tileLayer("tiles/{z}/{x}/{y}.jpg", { minZoom: -0.5, maxZoom: 4.5, minNativeZoom: 0, maxNativeZoom: 3, bounds: [[-H, 0], [0, W]], noWrap: true, keepBuffer: 3 }).addTo(map);
-const START = LL(37.552, 126.998);
-map.setView(START, 2);
-
-fetch("labels.json").then(r => r.json()).then(ls => {
-  for (const [k, t, x, y] of ls) L.marker(L.latLng(-y, x), { interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: `<div class="lbl ${k}">${esc(t)}</div>`, iconSize: [0, 0] }) }).addTo(map);
-}).catch(() => {});
-function zoomCls() { map.getContainer().classList.toggle("zlo", map.getZoom() < 1.5); }
-map.on("zoomend", zoomCls); zoomCls();
+map.touchZoomRotate.disableRotation();
+map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
+let mapReady = false;
+map.on("load", () => { mapReady = true; renderRoute(); });
+map.on("error", e => console.warn(e && e.error));
 
 const markers = new Map();
-const routeG = L.layerGroup().addTo(map);
-let meMk = null;
+let meMk = null, mkClick = 0;
 
 function renderMarkers() {
   const vis = list().filter(m => !catF || m.cat === catF);
@@ -79,27 +74,29 @@ function renderMarkers() {
   for (const m of vis) {
     const w = W3(m.who);
     const html = `<div class="blip ${m.done ? "b-done" : "b-" + w}">${m.done ? "✓" : initial(w)}</div>`;
-    const key = html + m.lat + "," + m.lng;
     let mk = markers.get(m.id);
     if (!mk) {
-      mk = L.marker(LL(m.lat, m.lng), { title: m.t, riseOnHover: true, icon: L.divIcon({ className: "", html, iconSize: [32, 32], iconAnchor: [16, 16] }) }).addTo(map);
-      mk.on("click", () => select(m.id, false));
-      mk._k = key; markers.set(m.id, mk);
-    } else if (mk._k !== key) {
-      mk.setLatLng(LL(m.lat, m.lng)); mk.setIcon(L.divIcon({ className: "", html, iconSize: [32, 32], iconAnchor: [16, 16] })); mk._k = key;
+      const el = document.createElement("button");
+      el.type = "button"; el.className = "mk";
+      el.addEventListener("click", ev => { ev.stopPropagation(); mkClick = Date.now(); select(el.dataset.id, false); });
+      mk = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(LL(m.lat, m.lng)).addTo(map);
+      markers.set(m.id, mk);
     }
-    mk.options.title = m.t;
-    const el = mk.getElement(); if (el) el.classList.toggle("sel", sel === m.id);
-    mk.setZIndexOffset(sel === m.id ? 1000 : m.done ? -100 : 0);
+    const el = mk.getElement();
+    el.dataset.id = m.id;
+    if (el._h !== html) { el.innerHTML = html; el._h = html; }
+    mk.setLngLat(LL(m.lat, m.lng));
+    el.setAttribute("aria-label", m.t);
+    el.classList.toggle("sel", sel === m.id);
+    el.style.zIndex = sel === m.id ? 3 : m.done ? 1 : 2;
   }
 }
 function renderRoute() {
-  routeG.clearLayers();
+  if (!mapReady) return;
   const m = sel && missions.get(sel);
-  if (!ok(m) || !me || m.done) return;
-  const pts = [me, LL(m.lat, m.lng)];
-  L.polyline(pts, { color: "#b278ff", opacity: .45, weight: 13, lineCap: "round", interactive: false }).addTo(routeG);
-  L.polyline(pts, { color: "#fff", weight: 4.5, lineCap: "round", interactive: false }).addTo(routeG);
+  const fc = { type: "FeatureCollection", features: [] };
+  if (ok(m) && me && !m.done) fc.features.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [me, LL(m.lat, m.lng)] } });
+  map.getSource("route")?.setData(fc);
 }
 
 /* ---------- select & card ---------- */
@@ -107,11 +104,8 @@ function select(id, fly = true) {
   sel = id; render();
   const m = id && missions.get(id);
   if (!ok(m)) return;
-  if (innerWidth < 760) {
-    const z = fly ? Math.max(map.getZoom(), 2.5) : map.getZoom();
-    const c = map.unproject(map.project(LL(m.lat, m.lng), z).add([0, innerHeight * 0.18]), z);
-    map.flyTo(c, z, { duration: .5 });
-  } else if (fly) map.flyTo(LL(m.lat, m.lng), Math.max(map.getZoom(), 2.5), { duration: .6 });
+  if (mobile()) map.flyTo({ center: LL(m.lat, m.lng), zoom: fly ? Math.max(map.getZoom(), 14.5) : map.getZoom(), offset: [0, -innerHeight * 0.18], duration: 500 });
+  else if (fly) map.flyTo({ center: LL(m.lat, m.lng), zoom: Math.max(map.getZoom(), 14.5), duration: 600 });
 }
 function renderCard() {
   const card = $("#card"), m = sel && missions.get(sel);
@@ -135,7 +129,6 @@ $("#card").addEventListener("click", e => {
   const a = b.dataset.a, id = sel;
   if (a === "done" || a === "undo") toggleDone(id); else if (a === "edit") openForm(id); else if (a === "del") remove(id); else if (a === "close") select(null);
 });
-L.DomEvent.disableClickPropagation($("#card")); L.DomEvent.disableScrollPropagation($("#card"));
 
 /* ---------- hud ---------- */
 function renderHud() {
@@ -153,7 +146,6 @@ function renderRail() {
     CATS.map(([c, p]) => `<button type="button" data-c="${c}" class="${catF === c ? "on" : ""}" aria-label="${c}만 보기" aria-pressed="${catF === c}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${p}</svg><span class="tip">${c}</span></button>`).join("");
 }
 $("#rail").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; catF = b.dataset.c || null; renderRail(); render(); });
-L.DomEvent.disableClickPropagation($("#rail"));
 function tick() { $("#clock").textContent = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase(); }
 tick(); setInterval(tick, 15000);
 
@@ -224,10 +216,17 @@ let F = {};
 function startPlacing() { setTab("map"); select(null); document.body.classList.add("placing"); }
 function stopPlacing() { document.body.classList.remove("placing"); }
 map.on("click", e => {
-  if (document.body.classList.contains("placing")) { stopPlacing(); const [la, ln] = fromLL(e.latlng); if (F.reopen) { F.lat = +la.toFixed(5); F.lng = +ln.toFixed(5); F.fromPreset = false; $("#fOv").classList.add("on"); drawLoc(); } else openForm(null, [la, ln]); return; }
+  if (Date.now() - mkClick < 400) return;
+  const la = e.lngLat.lat, ln = e.lngLat.lng;
+  if (document.body.classList.contains("placing")) { stopPlacing(); if (F.reopen) { F.lat = +la.toFixed(5); F.lng = +ln.toFixed(5); F.fromPreset = false; $("#fOv").classList.add("on"); drawLoc(); } else openForm(null, [la, ln]); return; }
   if (sel) select(null);
 });
-map.on("contextmenu dblclick", e => { if (tab !== "map" || document.body.classList.contains("placing")) return; openForm(null, fromLL(e.latlng)); });
+const addAt = e => { if (tab !== "map" || document.body.classList.contains("placing")) return; openForm(null, [e.lngLat.lat, e.lngLat.lng]); };
+map.on("contextmenu", addAt); map.on("dblclick", addAt);
+let lpT = 0, lpP = null;
+map.on("touchstart", e => { clearTimeout(lpT); if (e.originalEvent.touches.length !== 1) return; lpP = e.point; lpT = setTimeout(() => addAt(e), 600); });
+map.on("touchmove", e => { if (lpP && (Math.abs(e.point.x - lpP.x) > 8 || Math.abs(e.point.y - lpP.y) > 8)) clearTimeout(lpT); });
+map.on("touchend", () => clearTimeout(lpT)); map.on("movestart", e => { if (e.originalEvent) clearTimeout(lpT); });
 $("#plX").onclick = () => { stopPlacing(); if (F.reopen) $("#fOv").classList.add("on"); };
 
 function openForm(id, pt) {
@@ -268,7 +267,7 @@ $("#form").onsubmit = e => {
   const obj = { t, who: F.who, cat: F.cat, place: $("#fPlace").value.trim(), note: $("#fNote").value.trim(), date: $("#fDate").value || "", lat: F.lat, lng: F.lng, done: !!(old && old.done), doneAt: (old && old.doneAt) || null, createdAt: (old && old.createdAt) || Date.now() };
   $("#fOv").classList.remove("on");
   store.put(id, obj); sel = id; setTab("map");
-  map.flyTo(LL(obj.lat, obj.lng), Math.max(map.getZoom(), 2.5), { duration: .6 });
+  map.flyTo({ center: LL(obj.lat, obj.lng), zoom: Math.max(map.getZoom(), 14.5), offset: mobile() ? [0, -innerHeight * 0.18] : [0, 0], duration: 600 });
 };
 
 /* ---------- actions ---------- */
@@ -298,20 +297,24 @@ $("#toastB").onclick = () => { if (undoFn) undoFn(); undoFn = null; $("#toast").
 
 function recenter() {
   setTab("map");
-  if (!navigator.geolocation) { map.flyTo(START, 2); return; }
+  const home = () => map.flyTo({ center: START, zoom: 13.8 });
+  if (!navigator.geolocation) { home(); return; }
   navigator.geolocation.getCurrentPosition(p => {
-    const ll = LL(p.coords.latitude, p.coords.longitude);
-    if (!L.latLngBounds([[-H, 0], [0, W]]).contains(ll)) { toast("지금은 서울 밖이라 서울 중심으로 갈게"); map.flyTo(START, 2); return; }
-    setMe(ll, p.coords.heading); map.flyTo(ll, Math.max(map.getZoom(), 2.75));
-    if (!watching) { watching = true; navigator.geolocation.watchPosition(q => setMe(LL(q.coords.latitude, q.coords.longitude), q.coords.heading), () => {}, { enableHighAccuracy: true }); }
-  }, () => { toast("위치 권한이 없어서 서울 중심으로 갈게"); map.flyTo(START, 2); }, { enableHighAccuracy: true, timeout: 8000 });
+    const { latitude: la, longitude: ln } = p.coords;
+    if (!inSeoul(la, ln)) { toast("지금은 서울 밖이라 서울 중심으로 갈게"); home(); return; }
+    setMe(la, ln, p.coords.heading); map.flyTo({ center: LL(la, ln), zoom: Math.max(map.getZoom(), 15) });
+    if (!watching) { watching = true; navigator.geolocation.watchPosition(q => { if (inSeoul(q.coords.latitude, q.coords.longitude)) setMe(q.coords.latitude, q.coords.longitude, q.coords.heading); }, () => {}, { enableHighAccuracy: true }); }
+  }, () => { toast("위치 권한이 없어서 서울 중심으로 갈게"); home(); }, { enableHighAccuracy: true, timeout: 8000 });
 }
 let watching = false;
-function setMe(ll, heading) {
-  me = ll;
-  const html = `<div class="me" style="transform:rotate(${isFinite(heading) ? heading : 0}deg)"><svg width="26" height="30" viewBox="-12 -16 24 30"><path d="M0 -15 L11 12 L0 6 L-11 12 Z" fill="#fff" stroke="#23263a" stroke-width="2.5" stroke-linejoin="round"/></svg></div>`;
-  const icon = L.divIcon({ className: "", html, iconSize: [26, 30], iconAnchor: [13, 15] });
-  if (!meMk) meMk = L.marker(ll, { icon, interactive: false, zIndexOffset: 2000 }).addTo(map); else { meMk.setLatLng(ll); meMk.setIcon(icon); }
+function setMe(la, ln, heading) {
+  me = LL(la, ln);
+  if (!meMk) {
+    const el = document.createElement("div"); el.className = "me";
+    el.innerHTML = '<svg width="26" height="30" viewBox="-12 -16 24 30" aria-hidden="true"><path d="M0 -15 L11 12 L0 6 L-11 12 Z" fill="#fff" stroke="#23263a" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+    meMk = new maplibregl.Marker({ element: el, rotationAlignment: "map" }).setLngLat(me).addTo(map);
+  } else meMk.setLngLat(me);
+  if (isFinite(heading) && heading !== null) meMk.setRotation(heading);
   renderRoute();
 }
 function setDest() { const m = sel && missions.get(sel); if (!ok(m)) { toast("먼저 미션 블립을 골라줘"); return; } window.open(dest(m), "_blank", "noopener"); }

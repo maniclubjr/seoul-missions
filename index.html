@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Nunito:wght@800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 :root{--slate:rgba(34,36,56,.94);--slate-s:#222438;--slate2:#2c2f49;--ink:#f1f2f7;--mute:#a9acc0;--pink:#e46aa6;--blue:#4aa3e8;--gold:#f0b33c;--purple:#b278ff;--navy:#1b2036;--green:#3fbf6e;--line:rgba(255,255,255,.1);--out:1px 1px 0 #23263a,-1px -1px 0 #23263a,1px -1px 0 #23263a,-1px 1px 0 #23263a}
 *{box-sizing:border-box;min-width:0}
@@ -19,8 +19,12 @@ button{cursor:pointer}
 .cn{font-family:"Barlow Condensed","Noto Sans KR",sans-serif}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #map{position:fixed;inset:0;background:var(--navy)}
-.leaflet-container{background:var(--navy);font-family:inherit}
-.leaflet-container img.leaflet-tile{mix-blend-mode:normal}
+.maplibregl-map{font-family:inherit}
+.maplibregl-ctrl-bottom-left{bottom:calc(40px + env(safe-area-inset-bottom))}
+.maplibregl-ctrl-attrib{background:rgba(34,36,56,.85)!important;color:#c9cbd8;font-size:11px}
+.maplibregl-ctrl-attrib a{color:#e7e8ef}
+.maplibregl-ctrl-attrib-button{filter:invert(1)}
+.mk{border:0;background:none;padding:0;cursor:pointer;display:block}
 .vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(27,32,54,0) 62%,rgba(27,32,54,.42) 100%);z-index:400}
 /* top bar */
 .top{position:fixed;left:0;right:0;top:0;height:calc(64px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 24px 0;background:var(--slate);display:flex;align-items:center;z-index:1000}
@@ -74,10 +78,6 @@ button{cursor:pointer}
 .sync.ok::before{background:var(--green)}.sync.warn::before{background:var(--gold)}.sync.bad::before{background:#ff5d5d}
 .mbar{display:none}
 /* map pieces */
-.lbl{font:800 19px/1 "Nunito",sans-serif;color:#6e7387;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff,0 0 4px #fff;transform:translate(-50%,12px);pointer-events:none}
-.lbl.d{font-size:15px;color:#7c8196;letter-spacing:.04em}
-.lbl.r{color:#e9f6fb;text-shadow:0 0 4px #2b8aa6;font-size:16px;letter-spacing:.2em;font-style:italic}
-.lbl.d{display:none}.zlo .lbl.d{display:block}.zlo .lbl.h{display:none}
 .blip{width:32px;height:32px;border-radius:50%;border:2.5px solid #fff;display:grid;place-items:center;font:700 15px/1 "Noto Sans KR",sans-serif;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:transform .15s}
 .blip:hover{transform:scale(1.12)}
 .b-a{background:var(--blue)}.b-b{background:var(--pink)}.b-both{background:var(--gold);color:#3a2400}.b-done{background:#6b7088;color:#fff}
@@ -197,6 +197,7 @@ button{cursor:pointer}
   .big b{font-size:60px}
   .pl-hint{top:auto;bottom:calc(92px + env(safe-area-inset-bottom));white-space:normal;width:calc(100% - 24px);justify-content:space-between}
   .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .maplibregl-ctrl-bottom-left{bottom:calc(70px + env(safe-area-inset-bottom))}
   .dlg{max-height:calc(100dvh - 20px)}
   .ov{padding:10px;align-items:flex-end}
   .pband p{font-size:22px}.pband div{font-size:20px;gap:16px}
@@ -282,7 +283,7 @@ button{cursor:pointer}
 <div class="toast" id="toast"><span id="toastT"></span><button type="button" id="toastB" hidden>되돌리기</button></div>
 <div class="passed" id="passed"><div class="pband"><h1>MISSION PASSED</h1><p id="pM"></p><div id="pR"></div></div></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
