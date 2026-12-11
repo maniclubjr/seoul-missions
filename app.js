@@ -1,5 +1,5 @@
 // SEOUL mission map — 재영 & 정우
-import { STYLE } from "./style.js";
+import { STYLE } from "./style.js?v=1796972421";
 const FB = { apiKey: "AIzaSyCRLVEeunu1oi7sXp1a7WnUe1E1I-knP3I", projectId: "seoul-mission-50791", authDomain: "seoul-mission-50791.firebaseapp.com" };
 const FBV = "10.12.2";
 
