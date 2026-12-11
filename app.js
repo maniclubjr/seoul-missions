@@ -33,7 +33,10 @@ const HEART = c => `<svg width="15" height="13" viewBox="0 0 15 13" aria-hidden=
 const COL = { a: "var(--blue)", b: "var(--pink)", both: "var(--gold)" };
 const LKEY = "seoulMissions.site.v1";
 
-let names = { a: "재영", b: "정우" };
+let names = { a: "재영", b: "정우", homeA: null, homeB: null };
+const okHome = h => h && isFinite(h.lat) && isFinite(h.lng) ? { lat: +h.lat, lng: +h.lng } : null;
+const cleanNames = v => ({ a: String(v.a || "재영").slice(0, 10), b: String(v.b || "정우").slice(0, 10), homeA: okHome(v.homeA), homeB: okHome(v.homeB) });
+let placeFor = "mission";
 let missions = new Map();
 let sel = null, tab = "map", catF = null, brief = { st: "open", who: "all" };
 let store = null; // {put, patch, del, setNames}
@@ -91,6 +94,24 @@ function renderMarkers() {
     el.style.zIndex = sel === m.id ? 3 : m.done ? 1 : 2;
   }
 }
+const homeMk = {};
+const HOUSE = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="#fff"/></svg>';
+function renderHomes() {
+  for (const k of ["a", "b"]) {
+    const h = names["home" + k.toUpperCase()];
+    if (!h) { if (homeMk[k]) { homeMk[k].remove(); delete homeMk[k]; } continue; }
+    if (!homeMk[k]) {
+      const el = document.createElement("button"); el.type = "button"; el.className = "mk home";
+      el.addEventListener("click", ev => { ev.stopPropagation(); mkClick = Date.now(); const hh = names["home" + k.toUpperCase()]; if (hh) map.flyTo({ center: LL(hh.lat, hh.lng), zoom: Math.max(map.getZoom(), 15) }); });
+      homeMk[k] = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(LL(h.lat, h.lng)).addTo(map);
+    }
+    const el = homeMk[k].getElement();
+    const html = `<div class="hblip b-${k}">${HOUSE}</div><span class="hname">${esc(names[k])} 집</span>`;
+    if (el._h !== html) { el.innerHTML = html; el._h = html; }
+    el.setAttribute("aria-label", names[k] + " 집");
+    homeMk[k].setLngLat(LL(h.lat, h.lng));
+  }
+}
 function renderRoute() {
   if (!mapReady) return;
   const m = sel && missions.get(sel);
@@ -142,10 +163,19 @@ function renderHud() {
   $("#namesBtn").textContent = `${names.a} & ${names.b}`;
 }
 function renderRail() {
-  $("#rail").innerHTML = `<button type="button" class="top${catF ? "" : " on"}" data-c="" aria-label="전체 보기"><svg viewBox="-12 -16 24 30"><path d="M0 -15 L11 12 L0 6 L-11 12 Z" fill="#23263a"/></svg><span class="tip">전체</span></button>` +
+  $("#rail").innerHTML = `<button type="button" class="top${catF ? "" : " on"}" data-c="" aria-label="우리 집 보기"><svg viewBox="-12 -16 24 30"><path d="M0 -15 L11 12 L0 6 L-11 12 Z" fill="#23263a"/></svg><span class="tip">우리 집</span></button>` +
     CATS.map(([c, p]) => `<button type="button" data-c="${c}" class="${catF === c ? "on" : ""}" aria-label="${c}만 보기" aria-pressed="${catF === c}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${p}</svg><span class="tip">${c}</span></button>`).join("");
 }
-$("#rail").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; catF = b.dataset.c || null; renderRail(); render(); });
+$("#rail").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; catF = b.dataset.c || null; renderRail(); render(); if (!b.dataset.c) showHomes(); });
+function showHomes() {
+  setTab("map"); select(null);
+  const hs = [names.homeA, names.homeB].filter(Boolean);
+  if (!hs.length) { toast("각자 집 위치를 먼저 찍어줘"); openNames(); return; }
+  if (hs.length === 1) { map.flyTo({ center: LL(hs[0].lat, hs[0].lng), zoom: 15 }); return; }
+  const lngs = hs.map(h => h.lng), lats = hs.map(h => h.lat);
+  map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
+    { padding: mobile() ? { top: 170, bottom: 120, left: 50, right: 50 } : { top: 150, bottom: 130, left: 160, right: 160 }, maxZoom: 15.5, duration: 900 });
+}
 function tick() { $("#clock").textContent = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase(); }
 tick(); setInterval(tick, 15000);
 
@@ -200,24 +230,30 @@ function renderProg() {
   const all = list(), done = all.filter(m => m.done), pct = all.length ? Math.round(done.length / all.length * 100) : 0;
   const row = (k, t) => { const a = all.filter(m => W3(m.who) === k), d = a.filter(m => m.done).length; return `<div class="stat"><small>${esc(t)}</small><b>${d} / ${a.length}</b><div class="bar"><i style="width:${a.length ? d / a.length * 100 : 0}%;background:${COL[k]}"></i></div></div>`; };
   const hist = [...done].sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 12);
-  $("#progIn").innerHTML = `<div class="ph"><h1>PROGRESS</h1></div>
+  $("#progIn").innerHTML = `<div class="ph"><h1>PROGRESS</h1><button type="button" class="add" id="pSet" style="background:var(--slate2)">이름 · 집 설정</button></div>
   <div class="big"><small style="color:var(--mute)">전체 완료율</small><div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap"><b>${pct}%</b><span class="cn" style="font-size:26px;font-weight:700;color:#ff9acb">♥ 호감도 ${(done.length * 100).toLocaleString()}</span></div><div class="bar"><i style="width:${pct}%;background:linear-gradient(90deg,var(--pink),var(--purple))"></i></div></div>
   <div class="prog">${row("a", names.a + "의 미션")}${row("b", names.b + "의 미션")}${row("both", "같이 하고 싶은 거")}</div>
   <div class="hist"><h3>MISSIONS PASSED</h3>${hist.length ? hist.map(m => `<div><span class="av" style="width:26px;height:26px;font-size:13px;background:${COL[W3(m.who)]}">${initial(W3(m.who))}</span>${esc(m.t)}<time>${m.doneAt ? new Date(m.doneAt).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" }) : ""}</time></div>`).join("") : '<div style="color:var(--mute)">아직 완료한 미션이 없어. 첫 미션 깨러 가자!</div>'}</div>`;
 }
 
+$("#progIn").addEventListener("click", e => { if (e.target.id === "pSet") openNames(); });
 function render() {
   if (sel && !missions.has(sel)) sel = null;
-  renderMarkers(); renderRoute(); renderCard(); renderHud(); renderBrief(); renderProg();
+  renderMarkers(); renderHomes(); renderRoute(); renderCard(); renderHud(); renderBrief(); renderProg();
 }
 
 /* ---------- placing / adding ---------- */
 let F = {};
-function startPlacing() { setTab("map"); select(null); document.body.classList.add("placing"); }
+function startPlacing(forWhat) {
+  placeFor = typeof forWhat === "string" ? forWhat : "mission";
+  $("#plT").textContent = placeFor === "mission" ? "미션 위치를 지도에서 눌러줘" : `${names[placeFor === "homeA" ? "a" : "b"]} 집 위치를 지도에서 눌러줘`;
+  setTab("map"); select(null); document.body.classList.add("placing");
+}
 function stopPlacing() { document.body.classList.remove("placing"); }
 map.on("click", e => {
   if (Date.now() - mkClick < 400) return;
   const la = e.lngLat.lat, ln = e.lngLat.lng;
+  if (document.body.classList.contains("placing") && placeFor !== "mission") { stopPlacing(); N[placeFor] = { lat: +la.toFixed(5), lng: +ln.toFixed(5) }; reopenNames(); return; }
   if (document.body.classList.contains("placing")) { stopPlacing(); if (F.reopen) { F.lat = +la.toFixed(5); F.lng = +ln.toFixed(5); F.fromPreset = false; $("#fOv").classList.add("on"); drawLoc(); } else openForm(null, [la, ln]); return; }
   if (sel) select(null);
 });
@@ -227,7 +263,7 @@ let lpT = 0, lpP = null;
 map.on("touchstart", e => { clearTimeout(lpT); if (e.originalEvent.touches.length !== 1) return; lpP = e.point; lpT = setTimeout(() => addAt(e), 600); });
 map.on("touchmove", e => { if (lpP && (Math.abs(e.point.x - lpP.x) > 8 || Math.abs(e.point.y - lpP.y) > 8)) clearTimeout(lpT); });
 map.on("touchend", () => clearTimeout(lpT)); map.on("movestart", e => { if (e.originalEvent) clearTimeout(lpT); });
-$("#plX").onclick = () => { stopPlacing(); if (F.reopen) $("#fOv").classList.add("on"); };
+$("#plX").onclick = () => { stopPlacing(); if (placeFor !== "mission") reopenNames(); else if (F.reopen) $("#fOv").classList.add("on"); };
 
 function openForm(id, pt) {
   const m = id ? missions.get(id) : null;
@@ -254,7 +290,7 @@ $("#fWho").onclick = e => { const b = e.target.closest("button"); if (b) { F.who
 $("#fCat").onclick = e => { const b = e.target.closest("button"); if (b) { F.cat = b.dataset.v; drawSeg(); } };
 $("#fPlace").oninput = () => { F.place = $("#fPlace").value.trim(); drawSug(); };
 $("#fSug").onclick = e => { const b = e.target.closest("button"); if (!b) return; const p = PLACES[+b.dataset.i]; F.place = p[0]; F.lat = p[1]; F.lng = p[2]; F.fromPreset = true; $("#fPlace").value = p[0]; $("#fSug").innerHTML = ""; drawLoc(); };
-$("#fLoc").onclick = e => { if (e.target.id !== "fPick") return; F.t = $("#fTitle").value; F.note = $("#fNote").value; F.date = $("#fDate").value; F.place = $("#fPlace").value.trim(); $("#fOv").classList.remove("on"); startPlacing(); };
+$("#fLoc").onclick = e => { if (e.target.id !== "fPick") return; F.t = $("#fTitle").value; F.note = $("#fNote").value; F.date = $("#fDate").value; F.place = $("#fPlace").value.trim(); $("#fOv").classList.remove("on"); startPlacing("mission"); };
 $("#fCancel").onclick = () => $("#fOv").classList.remove("on");
 $("#fOv").addEventListener("click", e => { if (e.target.id === "fOv") $("#fOv").classList.remove("on"); });
 $("#form").onsubmit = e => {
@@ -319,13 +355,36 @@ function setMe(la, ln, heading) {
 }
 function setDest() { const m = sel && missions.get(sel); if (!ok(m)) { toast("먼저 미션 블립을 골라줘"); return; } window.open(dest(m), "_blank", "noopener"); }
 function openList() { setTab(tab === "brief" ? "map" : "brief"); }
-$("#hRe").onclick = recenter; $("#hList").onclick = openList; $("#hAdd").onclick = startPlacing; $("#hDest").onclick = setDest;
+$("#hRe").onclick = recenter; $("#hList").onclick = openList; $("#hAdd").onclick = () => { F = {}; startPlacing("mission"); }; $("#hDest").onclick = setDest;
 $("#mList").onclick = openList; $("#mAdd").onclick = () => openForm(null); $("#mDest").onclick = setDest;
 
-/* ---------- names ---------- */
-$("#namesBtn").onclick = () => { $("#nA").value = names.a; $("#nB").value = names.b; $("#nOv").classList.add("on"); };
+/* ---------- names & homes ---------- */
+let N = {};
+function openNames() { N = { a: names.a, b: names.b, homeA: names.homeA, homeB: names.homeB }; reopenNames(); }
+function reopenNames() { $("#nA").value = N.a; $("#nB").value = N.b; drawHomes(); $("#nOv").classList.add("on"); }
+function drawHomes() {
+  for (const k of ["A", "B"]) {
+    const h = N["home" + k];
+    $("#h" + k).innerHTML = (h ? `<b>집 위치 저장됨</b>` : `<span class="no">아직 집 위치가 없어</span>`) +
+      `<button type="button" data-h="home${k}" data-m="pick">지도에서 찍기</button><button type="button" data-h="home${k}" data-m="gps">지금 위치로</button>` +
+      (h ? `<button type="button" data-h="home${k}" data-m="clear" aria-label="집 위치 지우기">지우기</button>` : "");
+  }
+}
+const keepTyped = () => { N.a = $("#nA").value.trim() || N.a; N.b = $("#nB").value.trim() || N.b; };
+$("#nOv").addEventListener("click", e => {
+  const b = e.target.closest("[data-h]"); if (!b) return;
+  keepTyped(); const key = b.dataset.h;
+  if (b.dataset.m === "clear") { N[key] = null; drawHomes(); }
+  else if (b.dataset.m === "pick") { $("#nOv").classList.remove("on"); startPlacing(key); }
+  else if (navigator.geolocation) {
+    b.textContent = "찾는 중…";
+    navigator.geolocation.getCurrentPosition(p => { N[key] = { lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5) }; drawHomes(); },
+      () => { toast("위치 권한이 없어서 못 찾았어. 지도에서 찍어줘"); drawHomes(); }, { enableHighAccuracy: true, timeout: 8000 });
+  }
+});
+$("#namesBtn").onclick = openNames;
 $("#nCancel").onclick = () => $("#nOv").classList.remove("on");
-$("#nForm").onsubmit = e => { e.preventDefault(); $("#nOv").classList.remove("on"); store.setNames({ a: $("#nA").value.trim() || "재영", b: $("#nB").value.trim() || "정우" }); };
+$("#nForm").onsubmit = e => { e.preventDefault(); keepTyped(); $("#nOv").classList.remove("on"); store.setNames(cleanNames({ a: $("#nA").value.trim() || "재영", b: $("#nB").value.trim() || "정우", homeA: N.homeA, homeB: N.homeB })); toast("저장했어"); };
 
 /* ---------- keyboard ---------- */
 document.addEventListener("keydown", e => {
@@ -335,7 +394,7 @@ document.addEventListener("keydown", e => {
   if (anyOv) return;
   const k = e.key.toLowerCase(), i = TABS.indexOf(tab);
   if (k === "q") setTab(TABS[(i + 2) % 3]); else if (k === "e") setTab(TABS[(i + 1) % 3]);
-  else if (k === "r") recenter(); else if (k === "b") openList(); else if (k === "m") startPlacing();
+  else if (k === "r") recenter(); else if (k === "b") openList(); else if (k === "m") { F = {}; startPlacing("mission"); }
   else if (e.key === "Enter" && tab === "map") setDest();
 });
 
@@ -347,7 +406,7 @@ function fail(e) {
   else toast("저장이 안 됐어. 인터넷 연결을 확인해줘");
 }
 function localStore() {
-  try { const a = JSON.parse(localStorage.getItem(LKEY) || "{}"); missions = new Map((a.missions || []).filter(ok).map(m => [m.id, m])); if (a.names) names = a.names; } catch (e) {}
+  try { const a = JSON.parse(localStorage.getItem(LKEY) || "{}"); missions = new Map((a.missions || []).filter(ok).map(m => [m.id, m])); if (a.names) names = cleanNames(a.names); } catch (e) {}
   const save = () => { try { localStorage.setItem(LKEY, JSON.stringify({ missions: list(), names })); } catch (e) {} };
   store = {
     put: (id, o) => { missions.set(id, { ...o, id }); save(); render(); },
@@ -379,6 +438,6 @@ async function init() {
     setSync(snap.metadata.fromCache ? "warn" : "ok", snap.metadata.fromCache ? "오프라인 · 다시 연결되면 저장돼" : "둘이 실시간 공유 중");
     render();
   }, e => { clearTimeout(slow); console.warn(e); setSync("bad", "연결 실패 — 규칙/설정 확인"); fail(e); });
-  onSnapshot(doc(db, "config", "main"), s => { if (s.exists()) { const v = s.data(); names = { a: String(v.a || "재영").slice(0, 10), b: String(v.b || "정우").slice(0, 10) }; render(); } }, () => {});
+  onSnapshot(doc(db, "config", "main"), s => { if (s.exists()) { names = cleanNames(s.data()); render(); } }, () => {});
 }
 init();

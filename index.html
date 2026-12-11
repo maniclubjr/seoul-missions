@@ -25,6 +25,11 @@ button{cursor:pointer}
 .maplibregl-ctrl-attrib a{color:#e7e8ef}
 .maplibregl-ctrl-attrib-button{filter:invert(1)}
 .mk{border:0;background:none;padding:0;cursor:pointer;display:block}
+.mk.home{position:relative}
+.hblip{width:34px;height:34px;border-radius:8px;border:2.5px solid #fff;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.hname{position:absolute;left:50%;top:38px;transform:translateX(-50%);white-space:nowrap;font:700 13px/1 "Noto Sans KR",sans-serif;color:#fff;text-shadow:var(--out)}
+.hloc{margin-top:-6px}
+.hloc button{margin-left:0}.hloc b,.hloc .no{margin-right:auto}
 .vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(27,32,54,0) 62%,rgba(27,32,54,.42) 100%);z-index:400}
 /* top bar */
 .top{position:fixed;left:0;right:0;top:0;height:calc(64px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 24px 0;background:var(--slate);display:flex;align-items:center;z-index:1000}
@@ -214,7 +219,7 @@ button{cursor:pointer}
   <span class="clock" id="clock">--:--</span>
   <nav class="tabs" aria-label="메뉴">
     <span class="k" aria-hidden="true">Q</span>
-    <button type="button" class="nm" id="namesBtn" title="이름 바꾸기">재영 &amp; 정우</button>
+    <button type="button" class="nm" id="namesBtn" title="이름 · 집 설정">재영 &amp; 정우</button>
     <button type="button" data-tab="map" aria-pressed="true">MAP</button>
     <button type="button" data-tab="brief" aria-pressed="false">BRIEF</button>
     <button type="button" data-tab="progress" aria-pressed="false">PROGRESS</button>
@@ -237,7 +242,7 @@ button{cursor:pointer}
 </div>
 <p class="obj" id="obj"></p>
 <span class="sync" id="sync">연결 중…</span>
-<div class="pl-hint">미션 위치를 지도에서 눌러줘 <button type="button" id="plX">취소</button></div>
+<div class="pl-hint"><span id="plT">미션 위치를 지도에서 눌러줘</span> <button type="button" id="plX">취소</button></div>
 
 <div class="mbar">
   <button type="button" id="mList">목록</button>
@@ -276,7 +281,9 @@ button{cursor:pointer}
   <form id="nForm" novalidate>
     <h2 id="nT">PLAYERS</h2>
     <label class="fl">플레이어 1 (파랑)<input id="nA" maxlength="10"></label>
+    <div class="loc hloc" id="hA"></div>
     <label class="fl">플레이어 2 (핑크)<input id="nB" maxlength="10"></label>
+    <div class="loc hloc" id="hB"></div>
     <div class="fa"><button type="button" class="c" id="nCancel">취소</button><button type="submit" class="s">저장</button></div>
   </form>
 </div></div>
